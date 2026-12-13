@@ -1,0 +1,3073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AuraBoard Studio — Teaching & Pen Tablet Whiteboard</title>
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & RESET (Self-contained, zero external blocking CSS)
+       ========================================================================== */
+    :root {
+      --bg-canvas: #ffffff;
+      --surface-glass: rgba(255, 255, 255, 0.94);
+      --surface-solid: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --surface-hover: #e2e8f0;
+      --border-subtle: rgba(148, 163, 184, 0.35);
+      --border-strong: rgba(148, 163, 184, 0.6);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #94a3b8;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: rgba(37, 99, 235, 0.12);
+      --danger: #e11d48;
+      --danger-soft: rgba(225, 29, 72, 0.1);
+      --success: #059669;
+      --shadow-glass: 0 10px 30px -6px rgba(15, 23, 42, 0.14), 0 2px 8px -2px rgba(15, 23, 42, 0.06);
+      --shadow-modal: 0 24px 48px -12px rgba(15, 23, 42, 0.28);
+      --radius-pill: 9999px;
+      --radius-lg: 16px;
+      --radius-md: 11px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: var(--bg-canvas);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ==========================================================================
+       2. CANVAS LAYERS
+       ========================================================================== */
+    #workspace {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #board-canvas, #overlay-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #overlay-canvas {
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* ==========================================================================
+       3. TOP HEADER BAR (Fits cleanly on 1280px+ without clipping)
+       ========================================================================== */
+    .top-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .top-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+      min-width: 0;
+    }
+
+    .glass-pill {
+      background: var(--surface-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-glass);
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .brand-badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-badge:hover {
+      background: var(--surface-subtle);
+    }
+
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: var(--radius-md);
+      gap: 6px;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+      white-space: nowrap;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-md);
+      color: var(--text-secondary);
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .icon-btn:hover:not(:disabled) {
+      background: var(--surface-subtle);
+      color: var(--text-primary);
+    }
+
+    .icon-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .pill-btn {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: var(--radius-md);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .pill-btn:hover {
+      background: var(--surface-subtle);
+      color: var(--text-primary);
+    }
+
+    .pill-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .v-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border-subtle);
+      margin: 0 3px;
+      flex-shrink: 0;
+    }
+
+    /* Stylus Telemetry Badge */
+    .stylus-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: var(--radius-md);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--surface-subtle);
+    }
+
+    .stylus-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+
+    .stylus-badge.pen-active {
+      background: rgba(5, 150, 105, 0.12);
+      color: var(--success);
+    }
+
+    .stylus-badge.pen-active .stylus-dot {
+      background: var(--success);
+      box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.2);
+    }
+
+    /* ==========================================================================
+       4. DROPDOWN MENUS & POPOVERS
+       ========================================================================== */
+    .dropdown-anchor {
+      position: relative;
+    }
+
+    .popover-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      background: var(--surface-solid);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-modal);
+      padding: 6px;
+      min-width: 220px;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .popover-left { left: 0; }
+    .popover-right { right: 0; }
+
+    .popover-header {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 6px 10px 4px;
+    }
+
+    .menu-item {
+      width: 100%;
+      justify-content: flex-start;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      text-align: left;
+    }
+
+    .menu-item:hover {
+      background: var(--surface-subtle);
+    }
+
+    .menu-item.accent {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .menu-item.danger {
+      color: var(--danger);
+    }
+
+    .menu-item.danger:hover {
+      background: var(--danger-soft);
+    }
+
+    .menu-divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 4px 6px;
+    }
+
+    /* ==========================================================================
+       5. BOTTOM FLOATING DOCK (Tools + Color Palette + Pen & Eraser Thickness)
+       ========================================================================== */
+    .bottom-dock-wrap {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      max-width: calc(100vw - 20px);
+      pointer-events: none;
+    }
+
+    .bottom-dock {
+      pointer-events: auto;
+      background: var(--surface-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 20px;
+      box-shadow: var(--shadow-glass);
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .bottom-dock::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .tool-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      color: var(--text-secondary);
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .tool-btn:hover {
+      background: var(--surface-subtle);
+      color: var(--text-primary);
+    }
+
+    .tool-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.32);
+    }
+
+    /* Color Swatches */
+    .color-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .swatch-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.15);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .swatch-btn:hover {
+      transform: scale(1.14);
+    }
+
+    .swatch-btn.active {
+      transform: scale(1.16);
+      box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--accent);
+    }
+
+    .custom-color-wrap {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+    }
+
+    .custom-color-wrap input[type="color"] {
+      position: absolute;
+      inset: -6px;
+      width: 36px;
+      height: 36px;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    /* Context-Aware Thickness Bar (Pen Thickness OR Eraser Thickness) */
+    .thickness-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-subtle);
+      padding: 4px 10px;
+      border-radius: 13px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      flex-shrink: 0;
+    }
+
+    .thickness-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .preset-dots {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .size-preset-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .size-preset-btn:hover {
+      background: rgba(255, 255, 255, 0.7);
+    }
+
+    .size-preset-btn.active {
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
+    }
+
+    .pen-dot-visual {
+      border-radius: 50%;
+      background: var(--text-primary);
+      display: block;
+    }
+
+    .eraser-ring-visual {
+      border-radius: 50%;
+      border: 1.8px solid var(--danger);
+      background: rgba(225, 29, 72, 0.14);
+      display: block;
+    }
+
+    .thickness-slider {
+      width: 82px;
+      height: 5px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .thickness-slider.eraser-accent {
+      accent-color: var(--danger);
+    }
+
+    .px-readout {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+      min-width: 34px;
+      text-align: right;
+    }
+
+    .mode-toggle-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: #ffffff;
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .mode-toggle-pill.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .mode-toggle-pill.eraser-mode-active {
+      background: var(--danger);
+      color: #ffffff;
+      border-color: var(--danger);
+    }
+
+    /* Sub-bar for Shapes or Sticky Note Colors */
+    .context-subbar {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 29;
+      background: var(--surface-glass);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      box-shadow: var(--shadow-glass);
+      padding: 5px 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* ==========================================================================
+       6. SLIDE ORGANIZER SIDEBAR
+       ========================================================================== */
+    .slide-sidebar {
+      position: fixed;
+      top: 62px;
+      right: 12px;
+      bottom: 76px;
+      width: 248px;
+      z-index: 28;
+      background: var(--surface-glass);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      box-shadow: var(--shadow-glass);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .slides-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .slide-thumb-card {
+      border: 2px solid var(--border-subtle);
+      border-radius: 12px;
+      background: #ffffff;
+      padding: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .slide-thumb-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .slide-thumb-card.active {
+      border-color: var(--accent);
+      background: rgba(37, 99, 235, 0.04);
+    }
+
+    .slide-thumb-preview {
+      width: 100%;
+      height: 104px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: #f8fafc;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slide-thumb-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    /* ==========================================================================
+       7. INLINE TEXT EDITOR & MODALS
+       ========================================================================== */
+    #inline-text-editor {
+      position: fixed;
+      z-index: 40;
+      min-width: 160px;
+      min-height: 36px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 2px solid var(--accent);
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f172a;
+      font-family: var(--font-sans);
+      font-size: 20px;
+      line-height: 1.35;
+      outline: none;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
+      user-select: text;
+      -webkit-user-select: text;
+      white-space: pre-wrap;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border-radius: 22px;
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-modal);
+      padding: 22px;
+    }
+
+    .modal-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .form-box {
+      background: #f8fafc;
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .form-box-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .radio-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 4px 0;
+      cursor: pointer;
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      margin-top: 6px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 99px;
+      background: #e2e8f0;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.15s ease;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 70;
+      background: rgba(15, 23, 42, 0.92);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+
+    /* Dropzone Overlay */
+    .drop-overlay {
+      position: fixed;
+      inset: 14px;
+      z-index: 65;
+      border: 3px dashed var(--accent);
+      border-radius: 24px;
+      background: rgba(239, 246, 255, 0.88);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 18px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="workspace">
+    <!-- Main Interactive Board Canvas & Overlay Layer (Ruler, Laser, Eraser Ring, Spotlight) -->
+    <canvas id="board-canvas"></canvas>
+    <canvas id="overlay-canvas"></canvas>
+
+    <!-- Inline Floating Text Input -->
+    <div id="inline-text-editor" contenteditable="true" class="hidden" spellcheck="false"></div>
+
+    <!-- ========================================================================
+         TOP HEADER BAR
+         ======================================================================== -->
+    <header class="top-bar">
+      <!-- Left: Brand Menu, Import PDF, Slide Navigation -->
+      <div class="top-group">
+        <div class="glass-pill dropdown-anchor">
+          <button id="btn-file-menu" class="brand-badge" title="File, Export & Board Options">
+            <span class="brand-icon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
+            </span>
+            <span>AuraBoard</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+
+          <div id="file-dropdown" class="popover-menu popover-left hidden">
+            <div class="popover-header">PDF & Documents</div>
+            <button id="btn-import-pdf" class="menu-item accent">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+              <span>Import PDF Document...</span>
+            </button>
+            <button id="btn-import-image" class="menu-item">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span>Insert Image / Worksheet</span>
+            </button>
+            <div class="menu-divider"></div>
+            <div class="popover-header">Export & Save</div>
+            <button id="btn-export-pdf" class="menu-item">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Export Annotated PDF</span>
+            </button>
+            <button id="btn-export-png" class="menu-item">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l4 4 4-4"/><path d="M12 8v8"/></svg>
+              <span>Export Current Slide (PNG)</span>
+            </button>
+            <button id="btn-save-json" class="menu-item">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+              <span>Save Lecture File (.json)</span>
+            </button>
+            <button id="btn-load-json" class="menu-item">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span>Open Lecture File (.json)</span>
+            </button>
+            <div class="menu-divider"></div>
+            <button id="btn-clear-slide" class="menu-item danger">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <span>Clear Slide Annotations</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Import PDF Button -->
+        <button id="btn-quick-pdf" class="btn-primary" title="Import a PDF file and write over its pages">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+          <span>Import PDF</span>
+        </button>
+
+        <!-- Slide Switcher Pill -->
+        <div class="glass-pill">
+          <button id="btn-prev-slide" class="icon-btn" title="Previous Slide">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button id="btn-toggle-slides" class="pill-btn" title="Open Slide Organizer">
+            <span id="slide-counter-label">1 / 1</span>
+          </button>
+          <button id="btn-next-slide" class="icon-btn" title="Next Slide">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          <button id="btn-add-slide" class="icon-btn" title="Add Blank Slide">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Undo/Redo, Teaching Aids (Ruler, Spotlight, Paper Style), Stylus Status & Zoom -->
+      <div class="top-group">
+        <!-- Undo / Redo -->
+        <div class="glass-pill">
+          <button id="btn-undo" class="icon-btn" title="Undo (Ctrl+Z)" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          </button>
+          <button id="btn-redo" class="icon-btn" title="Redo (Ctrl+Y)" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+          </button>
+        </div>
+
+        <!-- Online Teaching Tools: Ruler, Spotlight, Background Paper -->
+        <div class="glass-pill">
+          <button id="btn-toggle-ruler" class="pill-btn" title="Interactive Magnetic Ruler (Snap straight lines)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>
+            <span>Ruler</span>
+          </button>
+          <button id="btn-toggle-spotlight" class="pill-btn" title="Focus Spotlight Curtain for Live Teaching">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+            <span>Spotlight</span>
+          </button>
+
+          <div class="dropdown-anchor">
+            <button id="btn-bg-menu" class="pill-btn" title="Change Board Background Paper">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+              <span>Paper</span>
+            </button>
+            <div id="bg-dropdown" class="popover-menu popover-right hidden">
+              <div class="popover-header">Board Surface</div>
+              <button class="menu-item bg-choice" data-bg="plain">Plain White</button>
+              <button class="menu-item bg-choice" data-bg="lined">Lined Ruled Paper</button>
+              <button class="menu-item bg-choice" data-bg="grid">Math Graph Grid</button>
+              <button class="menu-item bg-choice" data-bg="dotted">Dotted Bullet Grid</button>
+              <button class="menu-item bg-choice" data-bg="chalkboard">Chalkboard Dark</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pen Tablet & Stylus Settings Popover -->
+        <div class="glass-pill dropdown-anchor">
+          <button id="btn-stylus-menu" class="stylus-badge" title="Pen Tablet Pressure & Palm Rejection Settings">
+            <span class="stylus-dot"></span>
+            <span id="stylus-status-text">Pen Ready</span>
+          </button>
+          <div id="stylus-dropdown" class="popover-menu popover-right hidden" style="min-width: 245px; padding: 12px;">
+            <div class="popover-header" style="padding: 0 0 6px;">Pen Tablet & Stylus Engine</div>
+            <div style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 10px;" id="stylus-telemetry-detail">
+              Touch or write with stylus to view live pressure & tilt.
+            </div>
+            <label class="radio-row" style="justify-content: space-between;">
+              <span>Pressure-Sensitive Width</span>
+              <input type="checkbox" id="chk-pressure" checked style="accent-color: var(--accent); width: 15px; height: 15px;" />
+            </label>
+            <label class="radio-row" style="justify-content: space-between;">
+              <span>Palm Rejection (Touch Pans)</span>
+              <input type="checkbox" id="chk-palm-reject" checked style="accent-color: var(--accent); width: 15px; height: 15px;" />
+            </label>
+            <div style="margin-top: 8px;">
+              <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
+                <span>Stroke Smoothing</span>
+                <span id="smoothing-val-label" style="font-family:var(--font-mono); font-weight:600;">70%</span>
+              </div>
+              <input type="range" id="slider-smoothing" min="0" max="10" value="7" style="width:100%; accent-color:var(--accent);" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="glass-pill">
+          <button id="btn-zoom-out" class="icon-btn" title="Zoom Out">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button id="btn-zoom-reset" class="pill-btn" style="font-family: var(--font-mono); min-width: 50px;" title="Reset Zoom to 100%">100%</button>
+          <button id="btn-zoom-in" class="icon-btn" title="Zoom In">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ========================================================================
+         CONTEXTUAL SUB-BAR (Shapes Picker or Sticky Note Colors)
+         ======================================================================== -->
+    <div id="shapes-subbar" class="context-subbar hidden">
+      <button class="pill-btn shape-choice active" data-shape="line">Line</button>
+      <button class="pill-btn shape-choice" data-shape="arrow">Arrow</button>
+      <button class="pill-btn shape-choice" data-shape="rect">Rectangle</button>
+      <button class="pill-btn shape-choice" data-shape="circle">Circle</button>
+      <button class="pill-btn shape-choice" data-shape="triangle">Triangle</button>
+      <button class="pill-btn shape-choice" data-shape="axes">X-Y Axes</button>
+      <span style="font-size: 11px; color: var(--text-muted); padding: 0 6px;">Hold Shift to snap</span>
+    </div>
+
+    <div id="sticky-subbar" class="context-subbar hidden">
+      <span style="font-size: 11px; font-weight: 600; color: var(--text-secondary); padding: 0 6px;">Note Color:</span>
+      <button class="swatch-btn sticky-color-btn active" data-scolor="#fef08a" style="background:#fef08a;"></button>
+      <button class="swatch-btn sticky-color-btn" data-scolor="#bbf7d0" style="background:#bbf7d0;"></button>
+      <button class="swatch-btn sticky-color-btn" data-scolor="#bfdbfe" style="background:#bfdbfe;"></button>
+      <button class="swatch-btn sticky-color-btn" data-scolor="#fbcfe8" style="background:#fbcfe8;"></button>
+    </div>
+
+    <!-- ========================================================================
+         BOTTOM FLOATING DOCK (Tools + Colors + Adjustable Pen & Eraser Thickness)
+         ======================================================================== -->
+    <div class="bottom-dock-wrap">
+      <div class="bottom-dock">
+        <!-- Core Teaching & Writing Tools -->
+        <div class="tool-group">
+          <button class="tool-btn" data-tool="select" title="Select, Move & Resize (V)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
+          </button>
+          <button class="tool-btn active" data-tool="pen" title="Pressure-Sensitive Pen (P)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          </button>
+          <button class="tool-btn" data-tool="highlighter" title="PDF & Board Highlighter (H)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+          </button>
+          <button class="tool-btn" data-tool="eraser" title="Adjustable Eraser (E)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+          </button>
+          <button class="tool-btn" data-tool="laser" title="Auto-Fading Laser Pointer (L)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4"/><path d="M12 18v4"/><path d="m4.93 4.93 2.83 2.83"/><path d="m16.24 16.24 2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/></svg>
+          </button>
+          <button class="tool-btn" data-tool="shapes" title="Geometry Shapes & X-Y Axes (S)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/><path d="M14 4h7v7"/></svg>
+          </button>
+          <button class="tool-btn" data-tool="text" title="Typed Text Box (T)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          </button>
+          <button class="tool-btn" data-tool="sticky" title="Add Sticky Note (N)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></svg>
+          </button>
+          <button class="tool-btn" data-tool="pan" title="Pan Canvas (Space + Drag)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+          </button>
+        </div>
+
+        <div class="v-divider"></div>
+
+        <!-- Ink Color Palette -->
+        <div class="color-group" id="ink-color-group">
+          <button class="swatch-btn active" data-color="#0f172a" style="background:#0f172a;" title="Ink Black"></button>
+          <button class="swatch-btn" data-color="#2563eb" style="background:#2563eb;" title="Cobalt Blue"></button>
+          <button class="swatch-btn" data-color="#dc2626" style="background:#dc2626;" title="Teacher Red"></button>
+          <button class="swatch-btn" data-color="#059669" style="background:#059669;" title="Emerald Green"></button>
+          <button class="swatch-btn" data-color="#d97706" style="background:#d97706;" title="Amber Gold"></button>
+          <button class="swatch-btn" data-color="#7c3aed" style="background:#7c3aed;" title="Royal Violet"></button>
+          <button class="swatch-btn" data-color="#ffffff" style="background:#ffffff;" title="Chalk White"></button>
+          <label class="custom-color-wrap" title="Custom Color Picker">
+            <input type="color" id="input-custom-color" value="#2563eb" />
+          </label>
+        </div>
+
+        <div class="v-divider"></div>
+
+        <!-- ==================================================================
+             DEDICATED PEN THICKNESS CONTROL BAR
+             ================================================================== -->
+        <div id="pen-thickness-bar" class="thickness-bar">
+          <span class="thickness-label">Pen</span>
+          <div class="preset-dots">
+            <button class="size-preset-btn pen-size-preset" data-size="2" title="Fine (2px)">
+              <span class="pen-dot-visual" style="width:4px; height:4px;"></span>
+            </button>
+            <button class="size-preset-btn pen-size-preset active" data-size="4" title="Medium (4px)">
+              <span class="pen-dot-visual" style="width:7px; height:7px;"></span>
+            </button>
+            <button class="size-preset-btn pen-size-preset" data-size="8" title="Bold (8px)">
+              <span class="pen-dot-visual" style="width:11px; height:11px;"></span>
+            </button>
+            <button class="size-preset-btn pen-size-preset" data-size="16" title="Marker (16px)">
+              <span class="pen-dot-visual" style="width:16px; height:16px;"></span>
+            </button>
+          </div>
+          <input type="range" id="slider-pen-size" class="thickness-slider" min="1" max="36" value="4" title="Adjust Pen Thickness (1px - 36px)" />
+          <span id="pen-size-readout" class="px-readout">4px</span>
+          <button id="btn-quick-pressure" class="mode-toggle-pill active" title="Toggle Stylus Pressure Sensitivity">
+            Pressure
+          </button>
+        </div>
+
+        <!-- ==================================================================
+             DEDICATED ERASER THICKNESS & MODE CONTROL BAR
+             ================================================================== -->
+        <div id="eraser-thickness-bar" class="thickness-bar hidden">
+          <span class="thickness-label" style="color: var(--danger);">Eraser</span>
+          <div class="preset-dots">
+            <button class="size-preset-btn eraser-size-preset" data-esize="10" title="Precision Eraser (10px)">
+              <span class="eraser-ring-visual" style="width:7px; height:7px;"></span>
+            </button>
+            <button class="size-preset-btn eraser-size-preset active" data-esize="24" title="Medium Eraser (24px)">
+              <span class="eraser-ring-visual" style="width:12px; height:12px;"></span>
+            </button>
+            <button class="size-preset-btn eraser-size-preset" data-esize="44" title="Large Eraser (44px)">
+              <span class="eraser-ring-visual" style="width:16px; height:16px;"></span>
+            </button>
+            <button class="size-preset-btn eraser-size-preset" data-esize="72" title="Broad Board Eraser (72px)">
+              <span class="eraser-ring-visual" style="width:20px; height:20px;"></span>
+            </button>
+          </div>
+          <input type="range" id="slider-eraser-size" class="thickness-slider eraser-accent" min="6" max="100" value="24" title="Adjust Eraser Thickness (6px - 100px)" />
+          <span id="eraser-size-readout" class="px-readout">24px</span>
+          <button id="btn-eraser-mode" class="mode-toggle-pill eraser-mode-active" title="Switch between Pixel/Area Eraser and Whole Stroke Eraser">
+            Area Eraser
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================
+         SLIDE ORGANIZER SIDEBAR
+         ======================================================================== -->
+    <aside id="slide-sidebar" class="slide-sidebar hidden">
+      <div class="sidebar-header">
+        <span>Lecture Slides</span>
+        <div style="display:flex; gap:4px;">
+          <button id="btn-sidebar-add-slide" class="pill-btn" style="background:var(--accent-soft); color:var(--accent);">+ Slide</button>
+          <button id="btn-close-sidebar" class="icon-btn" style="width:28px; height:28px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="slides-list" class="slides-list"></div>
+    </aside>
+
+    <!-- ========================================================================
+         PDF IMPORT CONFIGURATION MODAL
+         ======================================================================== -->
+    <div id="pdf-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title-row">
+          <div>
+            <h3 id="pdf-modal-filename" style="font-size: 16px; font-weight: 700;">Document.pdf</h3>
+            <p id="pdf-modal-subtitle" style="font-size: 12px; color: var(--text-secondary);">Ready to import pages as annotatable slides</p>
+          </div>
+          <button id="btn-close-pdf-modal" class="icon-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <div class="form-box">
+          <div class="form-box-title">Pages to Import</div>
+          <label class="radio-row">
+            <input type="radio" name="pdf-mode" value="all" checked style="accent-color: var(--accent);" />
+            <span>All Pages (<span id="pdf-total-pages">1</span> slides)</span>
+          </label>
+          <label class="radio-row">
+            <input type="radio" name="pdf-mode" value="range" style="accent-color: var(--accent);" />
+            <span>Custom Page Range</span>
+          </label>
+          <div id="pdf-range-wrap" class="hidden">
+            <input type="text" id="input-pdf-range" class="text-input" placeholder="e.g. 1-3, 5" />
+          </div>
+        </div>
+
+        <div class="form-box">
+          <div class="form-box-title">Render Resolution</div>
+          <label class="radio-row">
+            <input type="radio" name="pdf-scale" value="1.5" style="accent-color: var(--accent);" />
+            <span>Standard (1.5x) — Fast import</span>
+          </label>
+          <label class="radio-row">
+            <input type="radio" name="pdf-scale" value="2.25" checked style="accent-color: var(--accent);" />
+            <span>High-Res (2.25x) — Crisp zoom & handwriting</span>
+          </label>
+        </div>
+
+        <div id="pdf-progress-box" class="hidden" style="margin-bottom: 12px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; color:var(--accent);">
+            <span id="pdf-progress-text">Rendering page 1...</span>
+            <span id="pdf-progress-pct" style="font-family:var(--font-mono);">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="pdf-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+          <button id="btn-cancel-pdf" class="pill-btn" style="background: var(--surface-subtle);">Cancel</button>
+          <button id="btn-confirm-pdf" class="btn-primary">Import into Slides</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clear Slide Confirmation Modal (Replaces window.confirm) -->
+    <div id="clear-modal" class="modal-backdrop hidden">
+      <div class="modal-card" style="max-width: 360px; text-align: center;">
+        <h3 style="font-size: 16px; font-weight: 700; margin-bottom: 6px;">Clear Slide Annotations?</h3>
+        <p style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 18px;">
+          All ink, shapes, and notes on this slide will be cleared (the underlying PDF sheet stays safe). You can undo this action anytime.
+        </p>
+        <div style="display:flex; gap:8px;">
+          <button id="btn-cancel-clear" class="pill-btn" style="flex:1; background: var(--surface-subtle);">Cancel</button>
+          <button id="btn-confirm-clear" class="btn-primary" style="flex:1; background: var(--danger);">Clear Slide</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drag & Drop Overlay -->
+    <div id="drop-overlay" class="drop-overlay hidden">
+      <div>Drop PDF or Image to Annotate on Board</div>
+      <div style="font-size: 13px; font-weight: 500; color: var(--text-secondary);">PDF pages will automatically create annotatable lecture slides</div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">Ready</div>
+
+    <!-- Hidden File Inputs -->
+    <input type="file" id="file-pdf-input" accept="application/pdf,.pdf" class="hidden" />
+    <input type="file" id="file-img-input" accept="image/*" class="hidden" />
+    <input type="file" id="file-json-input" accept=".json" class="hidden" />
+  </div>
+
+  <script>
+    /**
+     * AuraBoard Studio — Self-Contained Online Teaching & Pen Tablet Whiteboard Engine
+     * Supports dynamic on-demand PDF.js & jsPDF loading, pressure-sensitive stylus strokes,
+     * context-aware Pen & Eraser thickness controls, and live classroom presentation tools.
+     */
+    (function () {
+      const boardCanvas = document.getElementById('board-canvas');
+      const ctx = boardCanvas.getContext('2d', { alpha: false });
+      const overlayCanvas = document.getElementById('overlay-canvas');
+      const oCtx = overlayCanvas.getContext('2d');
+      const textEditor = document.getElementById('inline-text-editor');
+
+      // Application State
+      const state = {
+        pages: [createPage('Slide 1', 'plain')],
+        currentPageIndex: 0,
+        tool: 'pen', // select, pen, highlighter, eraser, laser, shapes, text, sticky, pan
+        shapeType: 'line',
+        color: '#0f172a',
+        penSize: 4,
+        eraserSize: 24,
+        eraserMode: 'area', // 'area' (pixel/partial stroke) or 'stroke' (whole stroke delete)
+        stickyColor: '#fef08a',
+
+        camera: { x: 0, y: 0, zoom: 1 },
+
+        stylus: {
+          pressureEnabled: true,
+          palmRejection: true,
+          smoothing: 7,
+          detectedPen: false
+        },
+
+        utilities: {
+          rulerActive: false,
+          ruler: { x: 220, y: 240, angle: 0, length: 440 },
+          spotlightActive: false,
+          spotlight: { x: window.innerWidth / 2, y: window.innerHeight / 2, radius: 165 }
+        },
+
+        // Runtime Interaction Flags
+        isDrawing: false,
+        isPanning: false,
+        spacePressed: false,
+        shiftPressed: false,
+        panStart: { x: 0, y: 0 },
+        pointerScreen: { x: -999, y: -999, visible: false },
+        currentStroke: null,
+        currentShape: null,
+        selectedId: null,
+        isDraggingSel: false,
+        dragOffset: { x: 0, y: 0 },
+        rulerDragMode: null,
+        laserTrail: [],
+        textEditTarget: null,
+        pendingPdfDoc: null,
+        pendingPdfName: '',
+        needsRender: true
+      };
+
+      const imageCache = new Map();
+
+      function createPage(title, background = 'plain', pdfUnderlay = null) {
+        return {
+          id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          title,
+          background,
+          pdfUnderlay,
+          elements: [],
+          undoStack: [],
+          redoStack: []
+        };
+      }
+
+      function currentPage() {
+        return state.pages[state.currentPageIndex];
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2500);
+      }
+
+      // ========================================================================
+      // ON-DEMAND CDN SCRIPT LOADER (PDF.js & jsPDF loaded only when needed)
+      // ========================================================================
+      function loadExternalScript(url, globalCheck) {
+        return new Promise((resolve, reject) => {
+          if (globalCheck()) {
+            resolve(globalCheck());
+            return;
+          }
+          const existing = document.querySelector(`script[src="${url}"]`);
+          if (existing) {
+            existing.addEventListener('load', () => resolve(globalCheck()));
+            existing.addEventListener('error', reject);
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = url;
+          script.async = true;
+          script.onload = () => resolve(globalCheck());
+          script.onerror = () => reject(new Error('Failed to load ' + url));
+          document.head.appendChild(script);
+        });
+      }
+
+      async function ensurePdfJs() {
+        const lib = await loadExternalScript(
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+          () => window.pdfjsLib
+        );
+        if (lib && !lib.GlobalWorkerOptions.workerSrc) {
+          lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+        return lib;
+      }
+
+      async function ensureJsPdf() {
+        return loadExternalScript(
+          'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+          () => window.jspdf && window.jspdf.jsPDF
+        );
+      }
+
+      // ========================================================================
+      // HIGH-DPI CANVAS RESIZING & COORDINATE TRANSFORMS
+      // ========================================================================
+      function resizeCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        boardCanvas.width = Math.floor(w * dpr);
+        boardCanvas.height = Math.floor(h * dpr);
+        overlayCanvas.width = Math.floor(w * dpr);
+        overlayCanvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        oCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        requestRender();
+      }
+
+      function screenToWorld(sx, sy) {
+        return {
+          x: (sx - state.camera.x) / state.camera.zoom,
+          y: (sy - state.camera.y) / state.camera.zoom
+        };
+      }
+
+      function worldToScreen(wx, wy) {
+        return {
+          x: wx * state.camera.zoom + state.camera.x,
+          y: wy * state.camera.zoom + state.camera.y
+        };
+      }
+
+      function requestRender() {
+        state.needsRender = true;
+      }
+
+      // ========================================================================
+      // UNDO / REDO HISTORY MANAGEMENT
+      // ========================================================================
+      function saveHistorySnapshot() {
+        const pg = currentPage();
+        pg.undoStack.push(JSON.stringify(pg.elements));
+        if (pg.undoStack.length > 45) pg.undoStack.shift();
+        pg.redoStack = [];
+        updateUndoRedoButtons();
+      }
+
+      function undo() {
+        const pg = currentPage();
+        if (pg.undoStack.length === 0) return;
+        pg.redoStack.push(JSON.stringify(pg.elements));
+        pg.elements = JSON.parse(pg.undoStack.pop());
+        state.selectedId = null;
+        updateUndoRedoButtons();
+        refreshSlideSidebarIfOpen();
+        requestRender();
+      }
+
+      function redo() {
+        const pg = currentPage();
+        if (pg.redoStack.length === 0) return;
+        pg.undoStack.push(JSON.stringify(pg.elements));
+        pg.elements = JSON.parse(pg.redoStack.pop());
+        state.selectedId = null;
+        updateUndoRedoButtons();
+        refreshSlideSidebarIfOpen();
+        requestRender();
+      }
+
+      function updateUndoRedoButtons() {
+        const pg = currentPage();
+        document.getElementById('btn-undo').disabled = pg.undoStack.length === 0;
+        document.getElementById('btn-redo').disabled = pg.redoStack.length === 0;
+      }
+
+      // ========================================================================
+      // RENDERING PIPELINE (Backgrounds, PDF Underlays, Ink, Overlay Cursor)
+      // ========================================================================
+      function renderBackground(context, bgType) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        context.fillStyle = bgType === 'chalkboard' ? '#0f172a' : (bgType === 'lined' ? '#fffef9' : '#ffffff');
+        context.fillRect(0, 0, w, h);
+
+        if (bgType === 'plain' || bgType === 'chalkboard') return;
+
+        const spacing = 32 * state.camera.zoom;
+        if (spacing < 8) return;
+        const offsetX = ((state.camera.x % spacing) + spacing) % spacing;
+        const offsetY = ((state.camera.y % spacing) + spacing) % spacing;
+
+        context.save();
+        if (bgType === 'lined') {
+          context.strokeStyle = 'rgba(59, 130, 246, 0.2)';
+          context.lineWidth = 1;
+          context.beginPath();
+          for (let y = offsetY; y < h; y += spacing) {
+            context.moveTo(0, y);
+            context.lineTo(w, y);
+          }
+          context.stroke();
+          // Margin line
+          const marginX = 96 * state.camera.zoom + state.camera.x;
+          if (marginX > 0 && marginX < w) {
+            context.strokeStyle = 'rgba(244, 63, 94, 0.28)';
+            context.beginPath();
+            context.moveTo(marginX, 0);
+            context.lineTo(marginX, h);
+            context.stroke();
+          }
+        } else if (bgType === 'grid') {
+          context.strokeStyle = 'rgba(148, 163, 184, 0.26)';
+          context.lineWidth = 1;
+          context.beginPath();
+          for (let x = offsetX; x < w; x += spacing) {
+            context.moveTo(x, 0);
+            context.lineTo(x, h);
+          }
+          for (let y = offsetY; y < h; y += spacing) {
+            context.moveTo(0, y);
+            context.lineTo(w, y);
+          }
+          context.stroke();
+        } else if (bgType === 'dotted') {
+          context.fillStyle = 'rgba(100, 116, 139, 0.34)';
+          const r = Math.max(1.1, 1.4 * state.camera.zoom);
+          for (let x = offsetX; x < w; x += spacing) {
+            for (let y = offsetY; y < h; y += spacing) {
+              context.beginPath();
+              context.arc(x, y, r, 0, Math.PI * 2);
+              context.fill();
+            }
+          }
+        }
+        context.restore();
+      }
+
+      function renderPdfUnderlay(context, pdf) {
+        if (!pdf) return;
+        let img = imageCache.get(pdf.id);
+        if (!img) {
+          img = new Image();
+          img.onload = () => requestRender();
+          img.src = pdf.src;
+          imageCache.set(pdf.id, img);
+        }
+
+        context.save();
+        context.shadowColor = 'rgba(15, 23, 42, 0.14)';
+        context.shadowBlur = 24;
+        context.shadowOffsetY = 6;
+        context.fillStyle = '#ffffff';
+        context.fillRect(pdf.x, pdf.y, pdf.width, pdf.height);
+        context.shadowColor = 'transparent';
+
+        if (img.complete && img.naturalWidth > 0) {
+          context.drawImage(img, pdf.x, pdf.y, pdf.width, pdf.height);
+        }
+
+        context.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+        context.lineWidth = 1.25 / state.camera.zoom;
+        context.strokeRect(pdf.x, pdf.y, pdf.width, pdf.height);
+        context.restore();
+      }
+
+      function renderStrokeElement(context, el) {
+        const pts = el.points;
+        if (!pts || pts.length === 0) return;
+
+        context.save();
+        if (el.tool === 'highlighter') {
+          context.globalAlpha = 0.36;
+          context.globalCompositeOperation = currentPage().background === 'chalkboard' ? 'screen' : 'multiply';
+        }
+        context.fillStyle = el.color;
+        context.strokeStyle = el.color;
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+
+        const baseSize = el.tool === 'highlighter' ? Math.max(14, el.size * 2.5) : el.size;
+
+        if (pts.length === 1) {
+          const r = (el.usePressure ? baseSize * (0.35 + pts[0].pressure * 0.95) : baseSize) / 2;
+          context.beginPath();
+          context.arc(pts[0].x, pts[0].y, Math.max(0.6, r), 0, Math.PI * 2);
+          context.fill();
+          context.restore();
+          return;
+        }
+
+        if (!el.usePressure || el.tool === 'highlighter') {
+          context.lineWidth = baseSize;
+          context.beginPath();
+          context.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const mx = (pts[i].x + pts[i + 1].x) / 2;
+            const my = (pts[i].y + pts[i + 1].y) / 2;
+            context.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+          }
+          const last = pts[pts.length - 1];
+          context.lineTo(last.x, last.y);
+          context.stroke();
+        } else {
+          // Variable-width pressure-sensitive stroke segments
+          for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i];
+            const p1 = pts[i + 1];
+            const avgP = (p0.pressure + p1.pressure) * 0.5;
+            const w = Math.max(0.8, baseSize * (0.28 + Math.pow(avgP, 0.85) * 1.15));
+            context.lineWidth = w;
+            context.beginPath();
+            context.moveTo(p0.x, p0.y);
+            context.lineTo(p1.x, p1.y);
+            context.stroke();
+          }
+        }
+        context.restore();
+      }
+
+      function renderShapeElement(context, el) {
+        const { shapeType, x1, y1, x2, y2, color, size } = el;
+        context.save();
+        context.strokeStyle = color;
+        context.fillStyle = color;
+        context.lineWidth = size;
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+
+        const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+        const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
+        const w = maxX - minX, h = maxY - minY;
+
+        context.beginPath();
+        if (shapeType === 'line') {
+          context.moveTo(x1, y1);
+          context.lineTo(x2, y2);
+          context.stroke();
+        } else if (shapeType === 'arrow') {
+          context.moveTo(x1, y1);
+          context.lineTo(x2, y2);
+          context.stroke();
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const headLen = Math.max(12, size * 3.2);
+          context.beginPath();
+          context.moveTo(x2, y2);
+          context.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+          context.moveTo(x2, y2);
+          context.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+          context.stroke();
+        } else if (shapeType === 'rect') {
+          context.strokeRect(minX, minY, w, h);
+        } else if (shapeType === 'circle') {
+          context.ellipse(minX + w / 2, minY + h / 2, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2);
+          context.stroke();
+        } else if (shapeType === 'triangle') {
+          context.moveTo(minX + w / 2, minY);
+          context.lineTo(maxX, maxY);
+          context.lineTo(minX, maxY);
+          context.closePath();
+          context.stroke();
+        } else if (shapeType === 'axes') {
+          const cx = (x1 + x2) / 2;
+          const cy = (y1 + y2) / 2;
+          // X & Y axis lines
+          context.moveTo(minX, cy);
+          context.lineTo(maxX, cy);
+          context.moveTo(cx, maxY);
+          context.lineTo(cx, minY);
+          context.stroke();
+          // Arrow tips
+          const ah = Math.max(8, size * 2.2);
+          context.beginPath();
+          context.moveTo(maxX, cy); context.lineTo(maxX - ah, cy - ah * 0.6);
+          context.moveTo(maxX, cy); context.lineTo(maxX - ah, cy + ah * 0.6);
+          context.moveTo(cx, minY); context.lineTo(cx - ah * 0.6, minY + ah);
+          context.moveTo(cx, minY); context.lineTo(cx + ah * 0.6, minY + ah);
+          context.stroke();
+        }
+        context.restore();
+      }
+
+      function renderTextElement(context, el) {
+        context.save();
+        context.fillStyle = el.color;
+        context.font = `600 ${el.fontSize || 22}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+        context.textBaseline = 'top';
+        const lines = (el.text || '').split('\n');
+        const lineHeight = (el.fontSize || 22) * 1.32;
+        lines.forEach((line, idx) => {
+          context.fillText(line, el.x, el.y + idx * lineHeight);
+        });
+        context.restore();
+      }
+
+      function renderStickyElement(context, el) {
+        const w = el.width || 190;
+        const h = el.height || 150;
+        context.save();
+        context.shadowColor = 'rgba(15, 23, 42, 0.16)';
+        context.shadowBlur = 14;
+        context.shadowOffsetY = 5;
+        context.fillStyle = el.bgColor || '#fef08a';
+        context.beginPath();
+        context.roundRect(el.x, el.y, w, h, 12);
+        context.fill();
+        context.shadowColor = 'transparent';
+
+        context.fillStyle = '#1e293b';
+        context.font = '500 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+        context.textBaseline = 'top';
+        const words = (el.text || 'Double-click to edit note').split(/\s+/);
+        let line = '';
+        let yCursor = el.y + 14;
+        const maxW = w - 26;
+        for (const word of words) {
+          const test = line ? line + ' ' + word : word;
+          if (context.measureText(test).width > maxW && line) {
+            context.fillText(line, el.x + 13, yCursor);
+            line = word;
+            yCursor += 20;
+            if (yCursor > el.y + h - 22) break;
+          } else {
+            line = test;
+          }
+        }
+        if (line && yCursor <= el.y + h - 18) {
+          context.fillText(line, el.x + 13, yCursor);
+        }
+        context.restore();
+      }
+
+      function renderImageElement(context, el) {
+        let img = imageCache.get(el.id);
+        if (!img) {
+          img = new Image();
+          img.onload = () => requestRender();
+          img.src = el.src;
+          imageCache.set(el.id, img);
+        }
+        if (img.complete && img.naturalWidth > 0) {
+          context.drawImage(img, el.x, el.y, el.width, el.height);
+        }
+      }
+
+      function getElementBounds(el) {
+        if (el.type === 'stroke') {
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (const p of el.points) {
+            if (p.x < minX) minX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y > maxY) maxY = p.y;
+          }
+          const pad = (el.size || 4) / 2 + 4;
+          return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+        }
+        if (el.type === 'shape') {
+          const minX = Math.min(el.x1, el.x2) - 6;
+          const minY = Math.min(el.y1, el.y2) - 6;
+          return { x: minX, y: minY, w: Math.abs(el.x2 - el.x1) + 12, h: Math.abs(el.y2 - el.y1) + 12 };
+        }
+        if (el.type === 'sticky' || el.type === 'image') {
+          return { x: el.x, y: el.y, w: el.width || 190, h: el.height || 150 };
+        }
+        if (el.type === 'text') {
+          const lines = (el.text || '').split('\n');
+          const fs = el.fontSize || 22;
+          const maxLen = Math.max(...lines.map(l => l.length), 4);
+          return { x: el.x - 4, y: el.y - 4, w: maxLen * fs * 0.58 + 12, h: lines.length * fs * 1.32 + 8 };
+        }
+        return { x: 0, y: 0, w: 0, h: 0 };
+      }
+
+      function renderBoard() {
+        const pg = currentPage();
+        renderBackground(ctx, pg.background);
+
+        ctx.save();
+        ctx.translate(state.camera.x, state.camera.y);
+        ctx.scale(state.camera.zoom, state.camera.zoom);
+
+        // 1. Render locked PDF page sheet beneath all annotations
+        if (pg.pdfUnderlay) {
+          renderPdfUnderlay(ctx, pg.pdfUnderlay);
+        }
+
+        // 2. Render committed annotations
+        for (const el of pg.elements) {
+          if (el.type === 'image') renderImageElement(ctx, el);
+          else if (el.type === 'stroke') renderStrokeElement(ctx, el);
+          else if (el.type === 'shape') renderShapeElement(ctx, el);
+          else if (el.type === 'sticky') renderStickyElement(ctx, el);
+          else if (el.type === 'text') renderTextElement(ctx, el);
+
+          if (el.id === state.selectedId) {
+            const b = getElementBounds(el);
+            ctx.save();
+            ctx.strokeStyle = '#2563eb';
+            ctx.lineWidth = 1.6 / state.camera.zoom;
+            ctx.setLineDash([5 / state.camera.zoom, 4 / state.camera.zoom]);
+            ctx.strokeRect(b.x, b.y, b.w, b.h);
+            ctx.restore();
+          }
+        }
+
+        // 3. Render active in-progress stroke or shape
+        if (state.currentStroke) {
+          renderStrokeElement(ctx, state.currentStroke);
+        }
+        if (state.currentShape) {
+          renderShapeElement(ctx, state.currentShape);
+        }
+
+        ctx.restore();
+      }
+
+      function renderOverlay() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        oCtx.clearRect(0, 0, w, h);
+
+        // 1. Spotlight Focus Curtain
+        if (state.utilities.spotlightActive) {
+          const sp = state.utilities.spotlight;
+          oCtx.save();
+          oCtx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+          oCtx.beginPath();
+          oCtx.rect(0, 0, w, h);
+          oCtx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2, true);
+          oCtx.fill();
+
+          oCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          oCtx.lineWidth = 2.5;
+          oCtx.beginPath();
+          oCtx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2);
+          oCtx.stroke();
+          oCtx.restore();
+        }
+
+        // 2. Interactive Magnetic Ruler
+        if (state.utilities.rulerActive) {
+          const r = state.utilities.ruler;
+          oCtx.save();
+          oCtx.translate(r.x, r.y);
+          oCtx.rotate(r.angle);
+
+          oCtx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+          oCtx.shadowBlur = 16;
+          oCtx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+          oCtx.strokeStyle = '#64748b';
+          oCtx.lineWidth = 1.5;
+          oCtx.beginPath();
+          oCtx.roundRect(0, 0, r.length, 54, 8);
+          oCtx.fill();
+          oCtx.shadowColor = 'transparent';
+          oCtx.stroke();
+
+          // Tick marks along top edge
+          oCtx.strokeStyle = '#334155';
+          oCtx.fillStyle = '#334155';
+          oCtx.font = '600 9px monospace';
+          for (let px = 10; px <= r.length - 10; px += 10) {
+            const isMajor = px % 50 === 0;
+            oCtx.beginPath();
+            oCtx.moveTo(px, 0);
+            oCtx.lineTo(px, isMajor ? 14 : 7);
+            oCtx.stroke();
+            if (isMajor) {
+              oCtx.fillText(Math.round(px / 10) + 'cm', px - 8, 24);
+            }
+          }
+
+          // Rotation Handle at right end
+          oCtx.fillStyle = '#2563eb';
+          oCtx.beginPath();
+          oCtx.arc(r.length - 24, 34, 10, 0, Math.PI * 2);
+          oCtx.fill();
+          oCtx.fillStyle = '#ffffff';
+          oCtx.font = '700 10px sans-serif';
+          oCtx.fillText('↻', r.length - 28, 38);
+          oCtx.restore();
+        }
+
+        // 3. Auto-Fading Laser Pointer Trail
+        const now = performance.now();
+        state.laserTrail = state.laserTrail.filter(pt => now - pt.time < 650);
+        if (state.laserTrail.length > 1) {
+          oCtx.save();
+          oCtx.lineCap = 'round';
+          for (let i = 1; i < state.laserTrail.length; i++) {
+            const p0 = state.laserTrail[i - 1];
+            const p1 = state.laserTrail[i];
+            const alpha = Math.max(0, 1 - (now - p1.time) / 650);
+            oCtx.strokeStyle = `rgba(239, 68, 68, ${alpha})`;
+            oCtx.lineWidth = 6 * alpha;
+            oCtx.beginPath();
+            oCtx.moveTo(p0.x, p0.y);
+            oCtx.lineTo(p1.x, p1.y);
+            oCtx.stroke();
+          }
+          const tip = state.laserTrail[state.laserTrail.length - 1];
+          oCtx.fillStyle = '#ef4444';
+          oCtx.shadowColor = '#ef4444';
+          oCtx.shadowBlur = 14;
+          oCtx.beginPath();
+          oCtx.arc(tip.x, tip.y, 5, 0, Math.PI * 2);
+          oCtx.fill();
+          oCtx.restore();
+        }
+
+        // 4. Visual Eraser Cursor Ring Preview (scales accurately with eraserSize & zoom)
+        if (state.tool === 'eraser' && state.pointerScreen.visible) {
+          const radius = (state.eraserSize * state.camera.zoom) / 2;
+          oCtx.save();
+          oCtx.beginPath();
+          oCtx.arc(state.pointerScreen.x, state.pointerScreen.y, Math.max(3, radius), 0, Math.PI * 2);
+          oCtx.fillStyle = 'rgba(225, 29, 72, 0.12)';
+          oCtx.fill();
+          oCtx.lineWidth = 1.75;
+          oCtx.strokeStyle = '#e11d48';
+          oCtx.stroke();
+          oCtx.restore();
+        }
+      }
+
+      function animationLoop() {
+        if (state.needsRender) {
+          renderBoard();
+          state.needsRender = false;
+        }
+        renderOverlay();
+        requestAnimationFrame(animationLoop);
+      }
+
+      // ========================================================================
+      // ERASER ENGINE (Both Area/Pixel Eraser & Whole-Stroke Eraser)
+      // ========================================================================
+      function distToSegment(px, py, x1, y1, x2, y2) {
+        const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+        if (l2 === 0) return Math.hypot(px - x1, py - y1);
+        let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+      }
+
+      function eraseWholeStrokesAt(wx, wy, radius) {
+        const pg = currentPage();
+        const beforeCount = pg.elements.length;
+        pg.elements = pg.elements.filter(el => {
+          if (el.type === 'stroke') {
+            for (let i = 0; i < el.points.length; i++) {
+              const p0 = el.points[i];
+              const p1 = el.points[i + 1] || p0;
+              if (distToSegment(wx, wy, p0.x, p0.y, p1.x, p1.y) <= radius + (el.size || 4) / 2) {
+                return false;
+              }
+            }
+          } else if (el.type === 'shape') {
+            const b = getElementBounds(el);
+            if (wx >= b.x - radius && wx <= b.x + b.w + radius && wy >= b.y - radius && wy <= b.y + b.h + radius) {
+              return false;
+            }
+          }
+          return true;
+        });
+        if (pg.elements.length !== beforeCount) {
+          requestRender();
+        }
+      }
+
+      /**
+       * Area/Partial Stroke Eraser: Splits strokes cleanly around the eraser circle
+       * so users can erase small parts of handwriting even right over imported PDF pages!
+       */
+      function erasePartialStrokesAt(wx, wy, radius) {
+        const pg = currentPage();
+        let modified = false;
+        const nextElements = [];
+
+        for (const el of pg.elements) {
+          if (el.type !== 'stroke') {
+            nextElements.push(el);
+            continue;
+          }
+
+          const hitRadius = radius + (el.size || 4) * 0.35;
+          let currentSegment = [];
+          let strokeTouched = false;
+
+          for (let i = 0; i < el.points.length; i++) {
+            const pt = el.points[i];
+            const insideEraser = Math.hypot(pt.x - wx, pt.y - wy) <= hitRadius;
+            if (insideEraser) {
+              strokeTouched = true;
+              if (currentSegment.length > 0) {
+                nextElements.push({
+                  ...el,
+                  id: 'el_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                  points: currentSegment
+                });
+                currentSegment = [];
+              }
+            } else {
+              currentSegment.push(pt);
+            }
+          }
+
+          if (strokeTouched) {
+            modified = true;
+            if (currentSegment.length > 0) {
+              nextElements.push({
+                ...el,
+                id: 'el_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                points: currentSegment
+              });
+            }
+          } else {
+            nextElements.push(el);
+          }
+        }
+
+        if (modified) {
+          pg.elements = nextElements;
+          requestRender();
+        }
+      }
+
+      // ========================================================================
+      // MAGNETIC RULER SNAP HELPER
+      // ========================================================================
+      function applyRulerSnap(sx, sy) {
+        if (!state.utilities.rulerActive) return { x: sx, y: sy };
+        const r = state.utilities.ruler;
+        const dx = sx - r.x;
+        const dy = sy - r.y;
+        const cos = Math.cos(-r.angle);
+        const sin = Math.sin(-r.angle);
+        const localX = dx * cos - dy * sin;
+        const localY = dx * sin + dy * cos;
+
+        // If drawing within 22px of top ruler edge, snap straight along the ruler
+        if (localX >= -10 && localX <= r.length + 10 && Math.abs(localY) <= 22) {
+          const snappedX = r.x + localX * Math.cos(r.angle);
+          const snappedY = r.y + localX * Math.sin(r.angle);
+          return { x: snappedX, y: snappedY };
+        }
+        return { x: sx, y: sy };
+      }
+
+      // ========================================================================
+      // POINTER EVENTS (Stylus Pressure, Coalesced Points, Palm Rejection)
+      // ========================================================================
+      function updateStylusTelemetry(e) {
+        if (e.pointerType === 'pen') {
+          state.stylus.detectedPen = true;
+          const badge = document.getElementById('btn-stylus-menu');
+          badge.classList.add('pen-active');
+          const pPct = Math.round((e.pressure || 0.5) * 100);
+          document.getElementById('stylus-status-text').textContent = `Stylus ${pPct}%`;
+          document.getElementById('stylus-telemetry-detail').textContent =
+            `Active Stylus • Pressure: ${pPct}% • Tilt: (${e.tiltX || 0}°, ${e.tiltY || 0}°)`;
+        }
+      }
+
+      boardCanvas.addEventListener('pointerdown', (e) => {
+        if (!textEditor.classList.contains('hidden')) {
+          commitInlineText();
+        }
+        closeAllDropdowns();
+        boardCanvas.setPointerCapture(e.pointerId);
+        updateStylusTelemetry(e);
+
+        const sx = e.clientX;
+        const sy = e.clientY;
+        state.pointerScreen = { x: sx, y: sy, visible: true };
+
+        // Check Ruler Drag / Rotate interaction first
+        if (state.utilities.rulerActive) {
+          const r = state.utilities.ruler;
+          const dx = sx - r.x;
+          const dy = sy - r.y;
+          const lx = dx * Math.cos(-r.angle) - dy * Math.sin(-r.angle);
+          const ly = dx * Math.sin(-r.angle) + dy * Math.cos(-r.angle);
+          if (lx >= 0 && lx <= r.length && ly >= 6 && ly <= 54) {
+            if (Math.hypot(lx - (r.length - 24), ly - 34) <= 16) {
+              state.rulerDragMode = 'rotate';
+            } else {
+              state.rulerDragMode = 'move';
+              state.dragOffset = { x: sx - r.x, y: sy - r.y };
+            }
+            return;
+          }
+        }
+
+        // Palm Rejection: If stylus was detected and user touches with finger, pan safely
+        const isPalmTouch = state.stylus.detectedPen && state.stylus.palmRejection && e.pointerType === 'touch';
+
+        // Panning (Hand tool, Spacebar, Middle Mouse, or Palm Rejection)
+        if (state.tool === 'pan' || state.spacePressed || e.button === 1 || isPalmTouch) {
+          state.isPanning = true;
+          state.panStart = { x: sx - state.camera.x, y: sy - state.camera.y };
+          return;
+        }
+
+        const world = screenToWorld(sx, sy);
+
+        // Laser Pointer
+        if (state.tool === 'laser') {
+          state.isDrawing = true;
+          state.laserTrail.push({ x: sx, y: sy, time: performance.now() });
+          return;
+        }
+
+        // Select / Move Objects
+        if (state.tool === 'select') {
+          const pg = currentPage();
+          let hit = null;
+          for (let i = pg.elements.length - 1; i >= 0; i--) {
+            const b = getElementBounds(pg.elements[i]);
+            if (world.x >= b.x && world.x <= b.x + b.w && world.y >= b.y && world.y <= b.y + b.h) {
+              hit = pg.elements[i];
+              break;
+            }
+          }
+          state.selectedId = hit ? hit.id : null;
+          if (hit) {
+            saveHistorySnapshot();
+            state.isDraggingSel = true;
+            state.dragOffset = { x: world.x, y: world.y };
+          }
+          requestRender();
+          return;
+        }
+
+        // Text Box Tool
+        if (state.tool === 'text') {
+          openInlineTextEditor(sx, sy, world.x, world.y, null);
+          return;
+        }
+
+        // Sticky Note Tool
+        if (state.tool === 'sticky') {
+          saveHistorySnapshot();
+          const note = {
+            id: 'el_' + Date.now(),
+            type: 'sticky',
+            x: world.x - 95,
+            y: world.y - 75,
+            width: 190,
+            height: 150,
+            bgColor: state.stickyColor,
+            text: 'Key Concept: Double-click to edit'
+          };
+          currentPage().elements.push(note);
+          state.selectedId = note.id;
+          refreshSlideSidebarIfOpen();
+          requestRender();
+          return;
+        }
+
+        // Eraser Tool
+        if (state.tool === 'eraser') {
+          saveHistorySnapshot();
+          state.isDrawing = true;
+          const worldRadius = state.eraserSize / 2;
+          if (state.eraserMode === 'stroke') {
+            eraseWholeStrokesAt(world.x, world.y, worldRadius);
+          } else {
+            erasePartialStrokesAt(world.x, world.y, worldRadius);
+          }
+          return;
+        }
+
+        // Shapes Tool
+        if (state.tool === 'shapes') {
+          saveHistorySnapshot();
+          state.isDrawing = true;
+          state.currentShape = {
+            id: 'el_' + Date.now(),
+            type: 'shape',
+            shapeType: state.shapeType,
+            x1: world.x,
+            y1: world.y,
+            x2: world.x,
+            y2: world.y,
+            color: state.color,
+            size: state.penSize
+          };
+          requestRender();
+          return;
+        }
+
+        // Pen or Highlighter Tool
+        if (state.tool === 'pen' || state.tool === 'highlighter') {
+          saveHistorySnapshot();
+          state.isDrawing = true;
+          const snapped = applyRulerSnap(sx, sy);
+          const wPt = screenToWorld(snapped.x, snapped.y);
+          const p = e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5;
+          state.currentStroke = {
+            id: 'el_' + Date.now(),
+            type: 'stroke',
+            tool: state.tool,
+            color: state.color,
+            size: state.penSize,
+            usePressure: state.stylus.pressureEnabled && e.pointerType === 'pen',
+            points: [{ x: wPt.x, y: wPt.y, pressure: p }]
+          };
+          requestRender();
+        }
+      });
+
+      boardCanvas.addEventListener('pointermove', (e) => {
+        const sx = e.clientX;
+        const sy = e.clientY;
+        state.pointerScreen = { x: sx, y: sy, visible: true };
+        updateStylusTelemetry(e);
+
+        if (state.utilities.spotlightActive) {
+          state.utilities.spotlight.x = sx;
+          state.utilities.spotlight.y = sy;
+        }
+
+        if (state.rulerDragMode === 'move') {
+          state.utilities.ruler.x = sx - state.dragOffset.x;
+          state.utilities.ruler.y = sy - state.dragOffset.y;
+          return;
+        }
+        if (state.rulerDragMode === 'rotate') {
+          const r = state.utilities.ruler;
+          r.angle = Math.atan2(sy - r.y, sx - r.x);
+          return;
+        }
+
+        if (state.isPanning) {
+          state.camera.x = sx - state.panStart.x;
+          state.camera.y = sy - state.panStart.y;
+          requestRender();
+          return;
+        }
+
+        if (!state.isDrawing && !state.isDraggingSel) return;
+
+        const world = screenToWorld(sx, sy);
+
+        if (state.isDraggingSel && state.selectedId) {
+          const el = currentPage().elements.find(item => item.id === state.selectedId);
+          if (el) {
+            const dx = world.x - state.dragOffset.x;
+            const dy = world.y - state.dragOffset.y;
+            state.dragOffset = { x: world.x, y: world.y };
+            if (el.type === 'stroke') {
+              for (const pt of el.points) {
+                pt.x += dx;
+                pt.y += dy;
+              }
+            } else if (el.type === 'shape') {
+              el.x1 += dx; el.y1 += dy;
+              el.x2 += dx; el.y2 += dy;
+            } else {
+              el.x += dx;
+              el.y += dy;
+            }
+            requestRender();
+          }
+          return;
+        }
+
+        if (state.tool === 'laser') {
+          state.laserTrail.push({ x: sx, y: sy, time: performance.now() });
+          return;
+        }
+
+        if (state.tool === 'eraser') {
+          const worldRadius = state.eraserSize / 2;
+          if (state.eraserMode === 'stroke') {
+            eraseWholeStrokesAt(world.x, world.y, worldRadius);
+          } else {
+            erasePartialStrokesAt(world.x, world.y, worldRadius);
+          }
+          return;
+        }
+
+        if (state.tool === 'shapes' && state.currentShape) {
+          let tx = world.x;
+          let ty = world.y;
+          if (state.shiftPressed) {
+            const dx = tx - state.currentShape.x1;
+            const dy = ty - state.currentShape.y1;
+            const side = Math.max(Math.abs(dx), Math.abs(dy));
+            tx = state.currentShape.x1 + Math.sign(dx || 1) * side;
+            ty = state.currentShape.y1 + Math.sign(dy || 1) * side;
+          }
+          state.currentShape.x2 = tx;
+          state.currentShape.y2 = ty;
+          requestRender();
+          return;
+        }
+
+        if ((state.tool === 'pen' || state.tool === 'highlighter') && state.currentStroke) {
+          const events = (e.getCoalescedEvents && e.getCoalescedEvents().length > 0)
+            ? e.getCoalescedEvents()
+            : [e];
+          const pts = state.currentStroke.points;
+          const alpha = 1 - (state.stylus.smoothing / 12) * 0.72;
+
+          for (const ev of events) {
+            const snapped = applyRulerSnap(ev.clientX, ev.clientY);
+            const wPt = screenToWorld(snapped.x, snapped.y);
+            const prev = pts[pts.length - 1];
+            const sxPt = prev ? prev.x + (wPt.x - prev.x) * alpha : wPt.x;
+            const syPt = prev ? prev.y + (wPt.y - prev.y) * alpha : wPt.y;
+            const p = ev.pointerType === 'pen' ? (ev.pressure || 0.5) : 0.5;
+            pts.push({ x: sxPt, y: syPt, pressure: p });
+          }
+          requestRender();
+        }
+      });
+
+      function finishPointerInteraction() {
+        state.rulerDragMode = null;
+        state.isPanning = false;
+        state.isDraggingSel = false;
+
+        if (state.currentStroke) {
+          currentPage().elements.push(state.currentStroke);
+          state.currentStroke = null;
+          refreshSlideSidebarIfOpen();
+          requestRender();
+        }
+        if (state.currentShape) {
+          currentPage().elements.push(state.currentShape);
+          state.currentShape = null;
+          refreshSlideSidebarIfOpen();
+          requestRender();
+        }
+        state.isDrawing = false;
+      }
+
+      boardCanvas.addEventListener('pointerup', finishPointerInteraction);
+      boardCanvas.addEventListener('pointercancel', finishPointerInteraction);
+      boardCanvas.addEventListener('pointerleave', () => {
+        state.pointerScreen.visible = false;
+      });
+
+      // Double-click to edit existing Text Box or Sticky Note
+      boardCanvas.addEventListener('dblclick', (e) => {
+        const world = screenToWorld(e.clientX, e.clientY);
+        const pg = currentPage();
+        for (let i = pg.elements.length - 1; i >= 0; i--) {
+          const el = pg.elements[i];
+          if (el.type === 'text' || el.type === 'sticky') {
+            const b = getElementBounds(el);
+            if (world.x >= b.x && world.x <= b.x + b.w && world.y >= b.y && world.y <= b.y + b.h) {
+              const scr = worldToScreen(el.x, el.y);
+              openInlineTextEditor(scr.x, scr.y, el.x, el.y, el);
+              return;
+            }
+          }
+        }
+      });
+
+      // Mouse Wheel Zoom & Pan
+      boardCanvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) {
+          const factor = e.deltaY < 0 ? 1.08 : 0.92;
+          setZoom(state.camera.zoom * factor, e.clientX, e.clientY);
+        } else {
+          state.camera.x -= e.deltaX;
+          state.camera.y -= e.deltaY;
+          requestRender();
+        }
+      }, { passive: false });
+
+      // ========================================================================
+      // INLINE TEXT EDITOR
+      // ========================================================================
+      function openInlineTextEditor(screenX, screenY, worldX, worldY, existingEl) {
+        state.textEditTarget = { worldX, worldY, existingEl };
+        textEditor.style.left = Math.min(screenX, window.innerWidth - 220) + 'px';
+        textEditor.style.top = Math.min(screenY, window.innerHeight - 100) + 'px';
+        textEditor.style.color = existingEl ? (existingEl.color || '#0f172a') : state.color;
+        textEditor.textContent = existingEl ? existingEl.text : '';
+        textEditor.classList.remove('hidden');
+        setTimeout(() => textEditor.focus(), 10);
+      }
+
+      function commitInlineText() {
+        if (!state.textEditTarget) return;
+        const txt = textEditor.innerText.trim();
+        const { worldX, worldY, existingEl } = state.textEditTarget;
+        textEditor.classList.add('hidden');
+        state.textEditTarget = null;
+
+        if (!txt) return;
+        saveHistorySnapshot();
+        if (existingEl) {
+          existingEl.text = txt;
+        } else {
+          currentPage().elements.push({
+            id: 'el_' + Date.now(),
+            type: 'text',
+            x: worldX,
+            y: worldY,
+            text: txt,
+            color: state.color,
+            fontSize: Math.max(18, state.penSize * 4.5)
+          });
+        }
+        refreshSlideSidebarIfOpen();
+        requestRender();
+      }
+
+      textEditor.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          textEditor.classList.add('hidden');
+          state.textEditTarget = null;
+        } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          commitInlineText();
+        }
+      });
+
+      // ========================================================================
+      // TOOL SELECTION & CONTEXTUAL PEN / ERASER THICKNESS BARS
+      // ========================================================================
+      function setTool(toolName) {
+        state.tool = toolName;
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tool === toolName);
+        });
+
+        // Switch between Pen Thickness Bar and Eraser Thickness Bar
+        const isEraser = toolName === 'eraser';
+        document.getElementById('pen-thickness-bar').classList.toggle('hidden', isEraser);
+        document.getElementById('eraser-thickness-bar').classList.toggle('hidden', !isEraser);
+        document.getElementById('ink-color-group').classList.toggle('hidden', isEraser);
+
+        // Show contextual sub-bars for Shapes or Sticky Notes
+        document.getElementById('shapes-subbar').classList.toggle('hidden', toolName !== 'shapes');
+        document.getElementById('sticky-subbar').classList.toggle('hidden', toolName !== 'sticky');
+
+        boardCanvas.style.cursor = toolName === 'pan' ? 'grab' : (isEraser ? 'none' : 'crosshair');
+      }
+
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => setTool(btn.dataset.tool));
+      });
+
+      // Pen Thickness Controls (Presets + Slider + Pressure Toggle)
+      function updatePenSize(newSize) {
+        state.penSize = Math.max(1, Math.min(36, parseInt(newSize, 10) || 4));
+        document.getElementById('slider-pen-size').value = state.penSize;
+        document.getElementById('pen-size-readout').textContent = state.penSize + 'px';
+        document.querySelectorAll('.pen-size-preset').forEach(btn => {
+          btn.classList.toggle('active', parseInt(btn.dataset.size, 10) === state.penSize);
+        });
+      }
+
+      document.querySelectorAll('.pen-size-preset').forEach(btn => {
+        btn.addEventListener('click', () => updatePenSize(btn.dataset.size));
+      });
+
+      document.getElementById('slider-pen-size').addEventListener('input', (e) => {
+        updatePenSize(e.target.value);
+      });
+
+      document.getElementById('btn-quick-pressure').addEventListener('click', () => {
+        state.stylus.pressureEnabled = !state.stylus.pressureEnabled;
+        document.getElementById('btn-quick-pressure').classList.toggle('active', state.stylus.pressureEnabled);
+        document.getElementById('chk-pressure').checked = state.stylus.pressureEnabled;
+        showToast(state.stylus.pressureEnabled ? 'Stylus Pressure Sensitivity ON' : 'Uniform Stroke Width ON');
+      });
+
+      // Eraser Thickness Controls (Presets + Slider + Area/Stroke Mode Toggle)
+      function updateEraserSize(newSize) {
+        state.eraserSize = Math.max(6, Math.min(100, parseInt(newSize, 10) || 24));
+        document.getElementById('slider-eraser-size').value = state.eraserSize;
+        document.getElementById('eraser-size-readout').textContent = state.eraserSize + 'px';
+        document.querySelectorAll('.eraser-size-preset').forEach(btn => {
+          btn.classList.toggle('active', parseInt(btn.dataset.esize, 10) === state.eraserSize);
+        });
+      }
+
+      document.querySelectorAll('.eraser-size-preset').forEach(btn => {
+        btn.addEventListener('click', () => updateEraserSize(btn.dataset.esize));
+      });
+
+      document.getElementById('slider-eraser-size').addEventListener('input', (e) => {
+        updateEraserSize(e.target.value);
+      });
+
+      document.getElementById('btn-eraser-mode').addEventListener('click', (e) => {
+        state.eraserMode = state.eraserMode === 'area' ? 'stroke' : 'area';
+        e.currentTarget.textContent = state.eraserMode === 'area' ? 'Area Eraser' : 'Whole Stroke';
+        showToast(state.eraserMode === 'area'
+          ? 'Area Eraser: Erases parts of strokes smoothly'
+          : 'Whole Stroke Eraser: Deletes entire stroke on touch');
+      });
+
+      // Color Swatches
+      function setInkColor(hex) {
+        state.color = hex;
+        document.querySelectorAll('#ink-color-group .swatch-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.color.toLowerCase() === hex.toLowerCase());
+        });
+        document.querySelectorAll('.pen-dot-visual').forEach(dot => {
+          dot.style.background = hex === '#ffffff' ? '#64748b' : hex;
+        });
+      }
+
+      document.querySelectorAll('#ink-color-group .swatch-btn').forEach(btn => {
+        btn.addEventListener('click', () => setInkColor(btn.dataset.color));
+      });
+
+      document.getElementById('input-custom-color').addEventListener('input', (e) => {
+        setInkColor(e.target.value);
+      });
+
+      // Shape & Sticky Sub-bars
+      document.querySelectorAll('.shape-choice').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.shapeType = btn.dataset.shape;
+          document.querySelectorAll('.shape-choice').forEach(b => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      document.querySelectorAll('.sticky-color-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.stickyColor = btn.dataset.scolor;
+          document.querySelectorAll('.sticky-color-btn').forEach(b => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      // ========================================================================
+      // SLIDE MANAGEMENT & ORGANIZER SIDEBAR
+      // ========================================================================
+      function switchToPage(idx) {
+        if (idx < 0 || idx >= state.pages.length) return;
+        state.currentPageIndex = idx;
+        state.selectedId = null;
+        updatePageUI();
+        refreshSlideSidebarIfOpen();
+        requestRender();
+      }
+
+      function updatePageUI() {
+        document.getElementById('slide-counter-label').textContent = `${state.currentPageIndex + 1} / ${state.pages.length}`;
+        document.getElementById('btn-prev-slide').disabled = state.currentPageIndex === 0;
+        document.getElementById('btn-next-slide').disabled = state.currentPageIndex === state.pages.length - 1;
+        updateUndoRedoButtons();
+      }
+
+      function addNewSlide() {
+        const pg = createPage(`Slide ${state.pages.length + 1}`, currentPage().background);
+        state.pages.splice(state.currentPageIndex + 1, 0, pg);
+        switchToPage(state.currentPageIndex + 1);
+        showToast(`Added Slide ${state.currentPageIndex + 1}`);
+      }
+
+      function refreshSlideSidebarIfOpen() {
+        const sidebar = document.getElementById('slide-sidebar');
+        if (sidebar.classList.contains('hidden')) return;
+        const list = document.getElementById('slides-list');
+        list.innerHTML = '';
+
+        state.pages.forEach((pg, idx) => {
+          const card = document.createElement('div');
+          card.className = 'slide-thumb-card' + (idx === state.currentPageIndex ? ' active' : '');
+          const previewContent = pg.pdfUnderlay
+            ? `<img src="${pg.pdfUnderlay.src}" alt="PDF Page ${pg.pdfUnderlay.pageNum}" />`
+            : `<span style="font-size:11px; color:var(--text-muted); text-transform:capitalize;">${pg.background} Board</span>`;
+
+          card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:12px; font-weight:700;">${pg.pdfUnderlay ? `Slide ${idx + 1} · PDF p.${pg.pdfUnderlay.pageNum}` : `Slide ${idx + 1}`}</span>
+              ${state.pages.length > 1 ? `<button data-del="${idx}" class="icon-btn" style="width:22px; height:22px; color:var(--danger);" title="Delete Slide">✕</button>` : ''}
+            </div>
+            <div class="slide-thumb-preview">${previewContent}</div>
+            <div style="font-size:11px; color:var(--text-secondary);">${pg.elements.length} annotations</div>
+          `;
+
+          card.addEventListener('click', (e) => {
+            const delBtn = e.target.closest('[data-del]');
+            if (delBtn) {
+              e.stopPropagation();
+              const delIdx = parseInt(delBtn.dataset.del, 10);
+              state.pages.splice(delIdx, 1);
+              if (state.currentPageIndex >= state.pages.length) {
+                state.currentPageIndex = state.pages.length - 1;
+              }
+              updatePageUI();
+              refreshSlideSidebarIfOpen();
+              requestRender();
+              return;
+            }
+            switchToPage(idx);
+          });
+
+          list.appendChild(card);
+        });
+      }
+
+      document.getElementById('btn-prev-slide').addEventListener('click', () => switchToPage(state.currentPageIndex - 1));
+      document.getElementById('btn-next-slide').addEventListener('click', () => switchToPage(state.currentPageIndex + 1));
+      document.getElementById('btn-add-slide').addEventListener('click', addNewSlide);
+      document.getElementById('btn-sidebar-add-slide').addEventListener('click', addNewSlide);
+      document.getElementById('btn-toggle-slides').addEventListener('click', () => {
+        const sb = document.getElementById('slide-sidebar');
+        sb.classList.toggle('hidden');
+        refreshSlideSidebarIfOpen();
+      });
+      document.getElementById('btn-close-sidebar').addEventListener('click', () => {
+        document.getElementById('slide-sidebar').classList.add('hidden');
+      });
+
+      // ========================================================================
+      // TOP BAR UTILITIES (Undo/Redo, Ruler, Spotlight, Paper, Stylus, Zoom)
+      // ========================================================================
+      document.getElementById('btn-undo').addEventListener('click', undo);
+      document.getElementById('btn-redo').addEventListener('click', redo);
+
+      document.getElementById('btn-toggle-ruler').addEventListener('click', (e) => {
+        state.utilities.rulerActive = !state.utilities.rulerActive;
+        e.currentTarget.classList.toggle('active', state.utilities.rulerActive);
+        if (state.utilities.rulerActive) {
+          showToast('Magnetic Ruler ON — draw near its top edge to snap straight lines');
+        }
+      });
+
+      document.getElementById('btn-toggle-spotlight').addEventListener('click', (e) => {
+        state.utilities.spotlightActive = !state.utilities.spotlightActive;
+        e.currentTarget.classList.toggle('active', state.utilities.spotlightActive);
+      });
+
+      function closeAllDropdowns() {
+        document.querySelectorAll('.popover-menu').forEach(el => el.classList.add('hidden'));
+      }
+
+      function setupPopoverToggle(btnId, menuId) {
+        document.getElementById(btnId).addEventListener('click', (e) => {
+          e.stopPropagation();
+          const menu = document.getElementById(menuId);
+          const wasHidden = menu.classList.contains('hidden');
+          closeAllDropdowns();
+          if (wasHidden) menu.classList.remove('hidden');
+        });
+      }
+
+      setupPopoverToggle('btn-file-menu', 'file-dropdown');
+      setupPopoverToggle('btn-bg-menu', 'bg-dropdown');
+      setupPopoverToggle('btn-stylus-menu', 'stylus-dropdown');
+
+      document.querySelectorAll('.bg-choice').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentPage().background = btn.dataset.bg;
+          if (btn.dataset.bg === 'chalkboard' && state.color === '#0f172a') {
+            setInkColor('#ffffff');
+          }
+          closeAllDropdowns();
+          refreshSlideSidebarIfOpen();
+          requestRender();
+        });
+      });
+
+      document.getElementById('chk-pressure').addEventListener('change', (e) => {
+        state.stylus.pressureEnabled = e.target.checked;
+        document.getElementById('btn-quick-pressure').classList.toggle('active', state.stylus.pressureEnabled);
+      });
+
+      document.getElementById('chk-palm-reject').addEventListener('change', (e) => {
+        state.stylus.palmRejection = e.target.checked;
+      });
+
+      document.getElementById('slider-smoothing').addEventListener('input', (e) => {
+        state.stylus.smoothing = parseInt(e.target.value, 10);
+        document.getElementById('smoothing-val-label').textContent = (state.stylus.smoothing * 10) + '%';
+      });
+
+      function setZoom(newZoom, pivotX = window.innerWidth / 2, pivotY = window.innerHeight / 2) {
+        const clamped = Math.max(0.25, Math.min(4.0, newZoom));
+        const worldPivot = screenToWorld(pivotX, pivotY);
+        state.camera.zoom = clamped;
+        state.camera.x = pivotX - worldPivot.x * clamped;
+        state.camera.y = pivotY - worldPivot.y * clamped;
+        document.getElementById('btn-zoom-reset').textContent = Math.round(clamped * 100) + '%';
+        requestRender();
+      }
+
+      document.getElementById('btn-zoom-in').addEventListener('click', () => setZoom(state.camera.zoom * 1.15));
+      document.getElementById('btn-zoom-out').addEventListener('click', () => setZoom(state.camera.zoom / 1.15));
+      document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+        state.camera = { x: 0, y: 0, zoom: 1 };
+        document.getElementById('btn-zoom-reset').textContent = '100%';
+        requestRender();
+      });
+
+      // Clear Slide Modal
+      document.getElementById('btn-clear-slide').addEventListener('click', () => {
+        closeAllDropdowns();
+        document.getElementById('clear-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-cancel-clear').addEventListener('click', () => {
+        document.getElementById('clear-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-confirm-clear').addEventListener('click', () => {
+        saveHistorySnapshot();
+        currentPage().elements = [];
+        state.selectedId = null;
+        document.getElementById('clear-modal').classList.add('hidden');
+        refreshSlideSidebarIfOpen();
+        requestRender();
+        showToast('Slide annotations cleared');
+      });
+
+      // ========================================================================
+      // PDF IMPORT (On-demand PDF.js) & MULTI-PAGE ANNOTATED PDF EXPORT (jsPDF)
+      // ========================================================================
+      const pdfFileInput = document.getElementById('file-pdf-input');
+      const pdfModal = document.getElementById('pdf-modal');
+
+      function openPdfPicker() {
+        closeAllDropdowns();
+        pdfFileInput.click();
+      }
+
+      document.getElementById('btn-quick-pdf').addEventListener('click', openPdfPicker);
+      document.getElementById('btn-import-pdf').addEventListener('click', openPdfPicker);
+
+      pdfFileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) loadPdfFileForConfiguration(file);
+        pdfFileInput.value = '';
+      });
+
+      document.querySelectorAll('input[name="pdf-mode"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+          const isRange = document.querySelector('input[name="pdf-mode"]:checked').value === 'range';
+          document.getElementById('pdf-range-wrap').classList.toggle('hidden', !isRange);
+        });
+      });
+
+      async function loadPdfFileForConfiguration(file) {
+        try {
+          showToast('Loading PDF engine...');
+          const pdfjsLib = await ensurePdfJs();
+          const buffer = await file.arrayBuffer();
+          const pdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
+
+          state.pendingPdfDoc = pdfDoc;
+          state.pendingPdfName = file.name.replace(/\.pdf$/i, '');
+
+          document.getElementById('pdf-modal-filename').textContent = file.name;
+          document.getElementById('pdf-modal-subtitle').textContent = `${pdfDoc.numPages} page${pdfDoc.numPages === 1 ? '' : 's'} detected`;
+          document.getElementById('pdf-total-pages').textContent = pdfDoc.numPages;
+          document.getElementById('input-pdf-range').value = pdfDoc.numPages > 1 ? `1-${Math.min(5, pdfDoc.numPages)}` : '1';
+          document.querySelector('input[name="pdf-mode"][value="all"]').checked = true;
+          document.getElementById('pdf-range-wrap').classList.add('hidden');
+          document.getElementById('pdf-progress-box').classList.add('hidden');
+          document.getElementById('btn-confirm-pdf').disabled = false;
+
+          pdfModal.classList.remove('hidden');
+        } catch (err) {
+          console.error(err);
+          showToast('Unable to read PDF file. Check network or file permissions.');
+        }
+      }
+
+      function parsePageRange(str, maxPages) {
+        const pages = new Set();
+        for (const chunk of str.split(',')) {
+          const part = chunk.trim();
+          if (!part) continue;
+          if (part.includes('-')) {
+            const [a, b] = part.split('-').map(n => parseInt(n.trim(), 10));
+            if (!isNaN(a) && !isNaN(b)) {
+              for (let p = Math.max(1, a); p <= Math.min(maxPages, b); p++) pages.add(p);
+            }
+          } else {
+            const p = parseInt(part, 10);
+            if (!isNaN(p) && p >= 1 && p <= maxPages) pages.add(p);
+          }
+        }
+        return Array.from(pages).sort((a, b) => a - b);
+      }
+
+      function closePdfModal() {
+        pdfModal.classList.add('hidden');
+        state.pendingPdfDoc = null;
+      }
+
+      document.getElementById('btn-close-pdf-modal').addEventListener('click', closePdfModal);
+      document.getElementById('btn-cancel-pdf').addEventListener('click', closePdfModal);
+
+      document.getElementById('btn-confirm-pdf').addEventListener('click', async () => {
+        const pdfDoc = state.pendingPdfDoc;
+        if (!pdfDoc) return;
+
+        const mode = document.querySelector('input[name="pdf-mode"]:checked').value;
+        let pageNums = [];
+        if (mode === 'all') {
+          for (let i = 1; i <= pdfDoc.numPages; i++) pageNums.push(i);
+        } else {
+          pageNums = parsePageRange(document.getElementById('input-pdf-range').value, pdfDoc.numPages);
+          if (pageNums.length === 0) {
+            showToast(`Enter valid page numbers (1 to ${pdfDoc.numPages})`);
+            return;
+          }
+        }
+
+        const scale = parseFloat(document.querySelector('input[name="pdf-scale"]:checked').value) || 2.0;
+        const confirmBtn = document.getElementById('btn-confirm-pdf');
+        const progBox = document.getElementById('pdf-progress-box');
+        const progText = document.getElementById('pdf-progress-text');
+        const progPct = document.getElementById('pdf-progress-pct');
+        const progFill = document.getElementById('pdf-progress-fill');
+
+        confirmBtn.disabled = true;
+        progBox.classList.remove('hidden');
+
+        try {
+          const offCanvas = document.createElement('canvas');
+          const offCtx = offCanvas.getContext('2d', { alpha: false });
+          const newSlides = [];
+          const worldW = Math.min(820, Math.max(540, window.innerWidth * 0.68));
+
+          for (let i = 0; i < pageNums.length; i++) {
+            const pNum = pageNums[i];
+            const pct = Math.round((i / pageNums.length) * 100);
+            progText.textContent = `Rendering page ${pNum} (${i + 1} of ${pageNums.length})...`;
+            progPct.textContent = pct + '%';
+            progFill.style.width = pct + '%';
+
+            const page = await pdfDoc.getPage(pNum);
+            const vp = page.getViewport({ scale });
+            offCanvas.width = Math.floor(vp.width);
+            offCanvas.height = Math.floor(vp.height);
+
+            offCtx.fillStyle = '#ffffff';
+            offCtx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+            await page.render({ canvasContext: offCtx, viewport: vp }).promise;
+
+            const dataUrl = offCanvas.toDataURL('image/jpeg', 0.92);
+            const worldH = Math.round(worldW * (vp.height / vp.width));
+            const worldX = Math.round((window.innerWidth - worldW) / 2);
+            const worldY = 76;
+            const underlayId = `pdf_${Date.now()}_${pNum}_${Math.random().toString(36).slice(2, 5)}`;
+
+            const img = new Image();
+            img.src = dataUrl;
+            imageCache.set(underlayId, img);
+
+            newSlides.push(createPage(`${state.pendingPdfName} p.${pNum}`, 'plain', {
+              id: underlayId,
+              src: dataUrl,
+              x: worldX,
+              y: worldY,
+              width: worldW,
+              height: worldH,
+              pageNum: pNum
+            }));
+          }
+
+          progPct.textContent = '100%';
+          progFill.style.width = '100%';
+
+          const first = state.pages[0];
+          const replaceInitial = state.pages.length === 1 && first.elements.length === 0 && !first.pdfUnderlay;
+          let targetIdx = 0;
+          if (replaceInitial) {
+            state.pages = newSlides;
+          } else {
+            targetIdx = state.currentPageIndex + 1;
+            state.pages.splice(targetIdx, 0, ...newSlides);
+          }
+
+          state.camera = { x: 0, y: 0, zoom: 1 };
+          document.getElementById('btn-zoom-reset').textContent = '100%';
+          closePdfModal();
+          switchToPage(targetIdx);
+          showToast(`Imported ${newSlides.length} PDF page${newSlides.length === 1 ? '' : 's'} — write or highlight over them!`);
+        } catch (err) {
+          console.error(err);
+          showToast('Error rendering PDF pages');
+          confirmBtn.disabled = false;
+        }
+      });
+
+      // Export All Slides (including PDF underlays + annotations) as Multi-Page PDF
+      document.getElementById('btn-export-pdf').addEventListener('click', async () => {
+        closeAllDropdowns();
+        try {
+          showToast('Preparing annotated PDF export...');
+          const jsPDF = await ensureJsPdf();
+          let doc = null;
+
+          for (let i = 0; i < state.pages.length; i++) {
+            const pg = state.pages[i];
+            if (pg.pdfUnderlay) {
+              const u = pg.pdfUnderlay;
+              const scale = 2;
+              const expCanvas = document.createElement('canvas');
+              expCanvas.width = Math.round(u.width * scale);
+              expCanvas.height = Math.round(u.height * scale);
+              const expCtx = expCanvas.getContext('2d', { alpha: false });
+              expCtx.scale(scale, scale);
+              expCtx.translate(-u.x, -u.y);
+
+              renderPdfUnderlay(expCtx, u);
+              for (const el of pg.elements) {
+                if (el.type === 'image') renderImageElement(expCtx, el);
+                else if (el.type === 'stroke') renderStrokeElement(expCtx, el);
+                else if (el.type === 'shape') renderShapeElement(expCtx, el);
+                else if (el.type === 'sticky') renderStickyElement(expCtx, el);
+                else if (el.type === 'text') renderTextElement(expCtx, el);
+              }
+
+              const orient = u.width >= u.height ? 'l' : 'p';
+              if (!doc) doc = new jsPDF({ orientation: orient, unit: 'px', format: [u.width, u.height] });
+              else doc.addPage([u.width, u.height], orient);
+              doc.addImage(expCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, u.width, u.height);
+            } else {
+              const prevIdx = state.currentPageIndex;
+              const prevCam = { ...state.camera };
+              const prevSel = state.selectedId;
+              state.currentPageIndex = i;
+              state.camera = { x: 0, y: 0, zoom: 1 };
+              state.selectedId = null;
+              renderBoard();
+              const w = window.innerWidth;
+              const h = window.innerHeight;
+              const orient = w >= h ? 'l' : 'p';
+              if (!doc) doc = new jsPDF({ orientation: orient, unit: 'px', format: [w, h] });
+              else doc.addPage([w, h], orient);
+              doc.addImage(boardCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, w, h);
+              state.currentPageIndex = prevIdx;
+              state.camera = prevCam;
+              state.selectedId = prevSel;
+              requestRender();
+            }
+          }
+
+          if (doc) {
+            doc.save(`AuraBoard-Annotated-${new Date().toISOString().slice(0, 10)}.pdf`);
+            showToast(`Exported ${state.pages.length}-page annotated PDF`);
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('Could not export PDF');
+        }
+      });
+
+      // Export PNG
+      document.getElementById('btn-export-png').addEventListener('click', () => {
+        closeAllDropdowns();
+        const prevSel = state.selectedId;
+        state.selectedId = null;
+        renderBoard();
+        const link = document.createElement('a');
+        link.download = `AuraBoard-Slide-${state.currentPageIndex + 1}.png`;
+        link.href = boardCanvas.toDataURL('image/png');
+        link.click();
+        state.selectedId = prevSel;
+        requestRender();
+        showToast('Slide exported as PNG');
+      });
+
+      // Insert Image Worksheet
+      const imgInput = document.getElementById('file-img-input');
+      document.getElementById('btn-import-image').addEventListener('click', () => {
+        closeAllDropdowns();
+        imgInput.click();
+      });
+
+      function insertImageDataUrl(src) {
+        const img = new Image();
+        img.onload = () => {
+          saveHistorySnapshot();
+          const maxW = Math.min(560, window.innerWidth * 0.55);
+          const ratio = img.naturalHeight / img.naturalWidth;
+          const w = maxW;
+          const h = Math.round(w * ratio);
+          const center = screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+          const el = {
+            id: 'el_' + Date.now(),
+            type: 'image',
+            src,
+            x: center.x - w / 2,
+            y: center.y - h / 2,
+            width: w,
+            height: h
+          };
+          imageCache.set(el.id, img);
+          currentPage().elements.push(el);
+          state.selectedId = el.id;
+          refreshSlideSidebarIfOpen();
+          requestRender();
+          showToast('Image inserted onto board');
+        };
+        img.src = src;
+      }
+
+      imgInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => insertImageDataUrl(ev.target.result);
+        reader.readAsDataURL(file);
+        imgInput.value = '';
+      });
+
+      // Save & Load Lecture JSON
+      document.getElementById('btn-save-json').addEventListener('click', () => {
+        closeAllDropdowns();
+        const data = JSON.stringify({
+          app: 'AuraBoard Studio',
+          pages: state.pages.map(p => ({
+            id: p.id,
+            title: p.title,
+            background: p.background,
+            pdfUnderlay: p.pdfUnderlay || null,
+            elements: p.elements
+          }))
+        });
+        const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `AuraBoard-Lecture-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Lecture file saved');
+      });
+
+      const jsonInput = document.getElementById('file-json-input');
+      document.getElementById('btn-load-json').addEventListener('click', () => {
+        closeAllDropdowns();
+        jsonInput.click();
+      });
+
+      jsonInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (parsed && Array.isArray(parsed.pages) && parsed.pages.length > 0) {
+              state.pages = parsed.pages.map(p => ({
+                ...p,
+                pdfUnderlay: p.pdfUnderlay || null,
+                undoStack: [],
+                redoStack: []
+              }));
+              switchToPage(0);
+              showToast('Lecture loaded');
+            }
+          } catch (_) {
+            showToast('Invalid lecture file');
+          }
+        };
+        reader.readAsText(file);
+        jsonInput.value = '';
+      });
+
+      // Drag & Drop PDF or Image anywhere onto window
+      const dropOverlay = document.getElementById('drop-overlay');
+      let dragCounter = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        dropOverlay.classList.remove('hidden');
+      });
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          dropOverlay.classList.add('hidden');
+        }
+      });
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        dropOverlay.classList.add('hidden');
+        const file = e.dataTransfer.files[0];
+        if (!file) return;
+        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+          loadPdfFileForConfiguration(file);
+        } else if (file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = ev => insertImageDataUrl(ev.target.result);
+          reader.readAsDataURL(file);
+        }
+      });
+
+      // ========================================================================
+      // KEYBOARD SHORTCUTS
+      // ========================================================================
+      window.addEventListener('keydown', (e) => {
+        if (!textEditor.classList.contains('hidden')) return;
+        if (e.target.tagName === 'INPUT') return;
+
+        if (e.code === 'Space') {
+          state.spacePressed = true;
+          boardCanvas.style.cursor = 'grab';
+        }
+        if (e.key === 'Shift') state.shiftPressed = true;
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redo();
+          return;
+        }
+
+        if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedId) {
+          saveHistorySnapshot();
+          currentPage().elements = currentPage().elements.filter(el => el.id !== state.selectedId);
+          state.selectedId = null;
+          refreshSlideSidebarIfOpen();
+          requestRender();
+          return;
+        }
+
+        const keyMap = { v: 'select', p: 'pen', h: 'highlighter', e: 'eraser', l: 'laser', s: 'shapes', t: 'text', n: 'sticky' };
+        const mapped = keyMap[e.key.toLowerCase()];
+        if (mapped && !e.ctrlKey && !e.metaKey) {
+          setTool(mapped);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          state.spacePressed = false;
+          setTool(state.tool);
+        }
+        if (e.key === 'Shift') state.shiftPressed = false;
+      });
+
+      window.addEventListener('resize', resizeCanvases);
+
+      // Initialize immediately on load
+      resizeCanvases();
+      updatePageUI();
+      setTool('pen');
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>
